@@ -13,8 +13,7 @@ const els = {
   progressTitle: $("progressTitle"), progressPercent: $("progressPercent"), progressFill: $("progressFill"),
   elapsed: $("elapsed"), remaining: $("remaining"), outputSize: $("outputSize"), log: $("logLine"),
   cancel: $("cancelBtn"), complete: $("completePanel"), completeMeta: $("completeMeta"),
-  download: $("downloadLink"), again: $("convertAgain"), presetLabel: $("presetLabel"),
-  threads: $("threadCount"), threadDetail: $("threadDetail"), appError: $("appError")
+  download: $("downloadLink"), again: $("convertAgain"), presetLabel: $("presetLabel"), preview: $("preview"), appError: $("appError")
 };
 
 const requiredElements = ["file", "drop", "fileCard", "fileName", "fileMeta", "remove", "convert", "ready", "appError"];
@@ -37,19 +36,16 @@ let videoDuration = 0;
 let probeUrl = null;
 
 const logicalThreads = Math.max(1, Number(navigator.hardwareConcurrency) || 2);
-els.threads.textContent = String(logicalThreads);
-els.threadDetail.textContent = `${logicalThreads} logical processor${logicalThreads === 1 ? "" : "s"} reported by browser`;
-
 const presets = {
-  balanced: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy", color: "preserve", label: "BALANCED PRESET" },
-  "1080": { codec: "h264", resolution: "1080", fps: "original", fpsMethod: "quick", quality: "high", container: "mp4", audio: "copy", color: "preserve", label: "FULL HD PRESET" },
-  "4k": { codec: "h265", resolution: "2160", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy", color: "preserve", label: "ULTRA HD PRESET" },
-  smooth60: { codec: "h264", resolution: "original", fps: "60", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy", color: "preserve", label: "60 FPS PRESET" },
-  smooth120: { codec: "h264", resolution: "original", fps: "120", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy", color: "preserve", label: "120 FPS PRESET" },
-  vertical: { codec: "h264", resolution: "vertical", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac", color: "preserve", label: "VERTICAL PRESET" },
-  playback: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac", color: "sdr", label: "PLAYBACK PRESET" },
-  custom: { label: "CUSTOM SETTINGS" },
-  swap: { codec: "copy", resolution: "original", fps: "original", fpsMethod: "quick", quality: "fast", container: "mkv", audio: "copy", color: "preserve", label: "QUICK FILE SWAP" }
+  balanced: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy" },
+  "1080": { codec: "h264", resolution: "1080", fps: "original", fpsMethod: "quick", quality: "high", container: "mp4", audio: "copy" },
+  "4k": { codec: "h265", resolution: "2160", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy" },
+  smooth60: { codec: "h264", resolution: "original", fps: "60", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy" },
+  smooth120: { codec: "h264", resolution: "original", fps: "120", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy" },
+  vertical: { codec: "h264", resolution: "vertical", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac" },
+  playback: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac" },
+  custom: {},
+  swap: { codec: "copy", resolution: "original", fps: "original", fpsMethod: "quick", quality: "fast", container: "mkv", audio: "copy" }
 };
 
 function showError(message) {
@@ -73,18 +69,17 @@ function setPreset(name) {
     button.classList.toggle("active", button.dataset.preset === name);
   });
   if (name !== "custom") {
-    for (const key of ["codec", "resolution", "fps", "fpsMethod", "quality", "container", "audio", "color"]) {
+    for (const key of ["codec", "resolution", "fps", "fpsMethod", "quality", "container", "audio"]) {
       els[key].value = preset[key];
     }
   }
-  els.presetLabel.textContent = preset.label;
   updateCustomSizeVisibility();
 }
 
 document.querySelectorAll(".preset").forEach((button) => {
   button.addEventListener("click", () => setPreset(button.dataset.preset));
 });
-["codec", "resolution", "fps", "fpsMethod", "quality", "container", "audio", "color"].forEach((id) => {
+["codec", "resolution", "fps", "fpsMethod", "quality", "container", "audio"].forEach((id) => {
   $(id).addEventListener("change", () => {
     setPreset("custom");
     if (id === "resolution") updateCustomSizeVisibility();
@@ -137,36 +132,30 @@ function selectFile(file) {
   selectedFile = file;
   videoDuration = 0;
   els.fileName.textContent = file.name;
-  els.fileMeta.textContent = `${fmtBytes(file.size)} · ${file.type || "video file"} · reading details…`;
+  els.fileMeta.textContent = `${fmtBytes(file.size)} · reading…`;
   els.fileCard.classList.remove("hidden");
   els.drop.classList.add("hidden");
   els.convert.disabled = false;
   els.ready.textContent = file.size > 500 * 1024 ** 2
-    ? "Video selected. Large files may need substantial browser memory."
-    : "Video selected. Your file stays on this device.";
+    ? "Large files may run out of browser memory."
+    : "";
   els.complete.classList.add("hidden");
   els.progressPanel.classList.add("hidden");
   if (outputUrl) { URL.revokeObjectURL(outputUrl); outputUrl = null; }
   if (probeUrl) URL.revokeObjectURL(probeUrl);
 
   probeUrl = URL.createObjectURL(file);
-  const probeVideo = document.createElement("video");
-  probeVideo.preload = "metadata";
-  probeVideo.muted = true;
-  probeVideo.onloadedmetadata = () => {
-    videoDuration = Number.isFinite(probeVideo.duration) ? probeVideo.duration : 0;
-    els.fileMeta.textContent = `${fmtBytes(file.size)} · ${fmtTime(videoDuration)} · ${probeVideo.videoWidth} × ${probeVideo.videoHeight}`;
-    if (probeUrl) URL.revokeObjectURL(probeUrl);
-    probeUrl = null;
-    probeVideo.removeAttribute("src");
-    probeVideo.load();
+  const video = els.preview;
+  video.onloadedmetadata = () => {
+    videoDuration = Number.isFinite(video.duration) ? video.duration : 0;
+    els.fileMeta.textContent = `${fmtBytes(file.size)}, ${fmtTime(videoDuration)}, ${video.videoWidth} × ${video.videoHeight}`;
+    video.classList.remove("hidden");
   };
-  probeVideo.onerror = () => {
-    els.fileMeta.textContent = `${fmtBytes(file.size)} · ${file.type || "video file"} · metadata unavailable`;
-    if (probeUrl) URL.revokeObjectURL(probeUrl);
-    probeUrl = null;
+  video.onerror = () => {
+    video.classList.add("hidden");
+    els.fileMeta.textContent = `${fmtBytes(file.size)}. No preview for this format, but it can still be converted.`;
   };
-  probeVideo.src = probeUrl;
+  video.src = probeUrl;
 }
 
 // File-picker event: this handler is attached after Vite has bundled the entry point.
@@ -190,8 +179,10 @@ els.remove.addEventListener("click", () => {
   els.file.value = "";
   els.fileCard.classList.add("hidden");
   els.drop.classList.remove("hidden");
+  els.preview.removeAttribute("src");
+  els.preview.load();
   els.convert.disabled = true;
-  els.ready.textContent = "Select a video to begin.";
+  els.ready.textContent = "";
   els.complete.classList.add("hidden");
   if (probeUrl) { URL.revokeObjectURL(probeUrl); probeUrl = null; }
   if (outputUrl) { URL.revokeObjectURL(outputUrl); outputUrl = null; }
@@ -227,14 +218,11 @@ function attachEngineEvents(instance) {
     const match = message.match(/time=(\d{2}:\d{2}:\d{2}(?:\.\d+)?)/);
     if (match) updateFromTime(match[1]);
   });
-  instance.on("progress", ({ progress, time }) => {
+  instance.on("progress", ({ progress }) => {
     if (Number.isFinite(progress) && progress >= 0) setProgress(Math.min(0.995, progress));
-    if (time) updateFromTime(typeof time === "number" ? time : String(time));
   });
 }
 
-// The current wrapper is @ffmpeg/ffmpeg 0.12.15; its matching core packages
-// are @ffmpeg/core and @ffmpeg/core-mt 0.12.10 (the upstream release pairing).
 const FFmpegCoreVersion = "0.12.10";
 const FFmpegCdnOrigins = [
   "https://cdn.jsdelivr.net/npm",
@@ -262,15 +250,11 @@ async function fetchAsBlobURL(url, mimeType) {
   const blob = await response.blob();
   if (!blob.size) throw new Error(`CDN returned an empty file for ${url}`);
 
+  // A successful HTML error page can otherwise be mistaken for a WASM file.
   if (mimeType === "application/wasm") {
     const signature = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
     if (signature.length !== 4 || signature[0] !== 0 || signature[1] !== 97 || signature[2] !== 115 || signature[3] !== 109) {
       throw new Error(`The CDN response was not a valid WebAssembly file: ${url}`);
-    }
-  } else {
-    const sample = (await blob.slice(0, 160).text()).trimStart().toLowerCase();
-    if (sample.startsWith("<!doctype html") || sample.startsWith("<html")) {
-      throw new Error(`The CDN returned an HTML page instead of JavaScript: ${url}`);
     }
   }
 
@@ -283,23 +267,17 @@ async function loadCoreVariant(threaded) {
   const errors = [];
 
   for (const origin of FFmpegCdnOrigins) {
-    // IMPORTANT: Vite runs @ffmpeg/ffmpeg in a module worker. That worker
-    // dynamically imports the core and expects an ESM default export. Do not
-    // use the classic-script build or turn ffmpeg-core.js into a blob URL here.
     const base = `${origin}/${packageName}@${FFmpegCoreVersion}/dist/esm`;
-    const coreURL = `${base}/ffmpeg-core.js`;
     const blobURLs = [];
     let instance = null;
 
     try {
       els.engineStatus.textContent = threaded
-        ? "LOADING MULTI-THREAD ENGINE"
-        : "LOADING COMPATIBLE ENGINE";
-      logLine(`Loading ${threaded ? "multi-thread" : "single-thread"} ESM core from ${new URL(origin).host}…`);
+        ? "Loading converter"
+        : "Loading converter";
 
-      // Keep the ESM core on its real HTTPS URL so its module format and URL
-      // origin are preserved. Large/WASM and pthread worker files are turned
-      // into same-origin blob URLs for reliable cross-origin isolation.
+      const coreURL = await fetchAsBlobURL(`${base}/ffmpeg-core.js`, "text/javascript");
+      blobURLs.push(coreURL);
       const wasmURL = await fetchAsBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm");
       blobURLs.push(wasmURL);
 
@@ -315,16 +293,9 @@ async function loadCoreVariant(threaded) {
       attachEngineEvents(instance);
       await instance.load(config);
 
-      // Keep worker/WASM blob URLs alive for the lifetime of the loaded engine.
+      // Keep these blob URLs alive for the lifetime of the loaded engine.
       instance.__videoStudioBlobURLs = blobURLs;
       engineReady = true;
-      if (threaded) {
-        els.threadDetail.textContent = `${logicalThreads} logical processors · multi-thread WebAssembly enabled`;
-        logLine(`Multi-thread engine ready · ${logicalThreads} browser-reported logical processors`);
-      } else {
-        els.threadDetail.textContent = `${logicalThreads} reported · single-thread WebAssembly`;
-        logLine("Single-thread engine ready.");
-      }
       return;
     } catch (error) {
       const detail = describeLoadError(error);
@@ -332,10 +303,11 @@ async function loadCoreVariant(threaded) {
       try { instance?.terminate(); } catch { /* clean up a partially loaded worker */ }
       if (ffmpeg === instance) ffmpeg = null;
       for (const blobURL of blobURLs) URL.revokeObjectURL(blobURL);
+      if (cancelRequested) throw new Error("Conversion cancelled.");
     }
   }
 
-  throw new Error(`${threaded ? "Multi-thread" : "Single-thread"} FFmpeg ESM core could not load. ${errors.join(" | ")}`);
+  throw new Error(`${threaded ? "Multi-thread" : "Single-thread"} FFmpeg core could not load. ${errors.join(" | ")}`);
 }
 
 async function loadEngine() {
@@ -343,35 +315,33 @@ async function loadEngine() {
   if (enginePromise) return enginePromise;
 
   enginePromise = (async () => {
-    els.engineStatus.textContent = "LOADING CONVERSION ENGINE";
-    logLine("Preparing the local FFmpeg WebAssembly engine…");
+    els.engineStatus.textContent = "Loading converter";
     const canUseThreads = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
     const failures = [];
 
     if (canUseThreads) {
       try {
         await loadCoreVariant(true);
-        els.engineStatus.textContent = "MULTI-THREAD ENGINE READY";
+        els.engineStatus.textContent = "";
         return;
       } catch (error) {
+        if (cancelRequested) throw error;
         failures.push(describeLoadError(error));
-        logLine("Multi-thread engine unavailable. Trying single-thread fallback…");
       }
     }
 
     try {
       await loadCoreVariant(false);
-      els.engineStatus.textContent = "BROWSER ENGINE READY";
-      if (!canUseThreads) {
-        els.threadDetail.textContent = `${logicalThreads} reported · single-thread fallback (site isolation unavailable)`;
-      }
+      els.engineStatus.textContent = "";
       return;
     } catch (error) {
       failures.push(describeLoadError(error));
       engineReady = false;
       ffmpeg = null;
-      els.engineStatus.textContent = "ENGINE LOAD FAILED";
-      throw new Error(`Could not load the FFmpeg ESM engine. ${failures.join(" || ")} Check browser console network errors and access to the pinned FFmpeg core files.`);
+      els.engineStatus.textContent = "";
+      if (cancelRequested) throw error;
+      console.error(failures);
+      throw new Error("The converter could not be downloaded. Check your connection or content blocker, then try again.");
     }
   })();
 
@@ -413,7 +383,7 @@ function buildArgs(inputName, outputName) {
   const args = ["-hide_banner", "-y", "-i", inputName, "-map", "0:v:0", "-map", "0:a?"];
   const filters = [];
 
-  if (isCopy && (resolution !== "original" || fps !== "original" || els.color.value !== "preserve")) {
+  if (isCopy && (resolution !== "original" || fps !== "original")) {
     throw new Error("Quick File Swap cannot resize, change frame rate or change colour format. Restore original settings or choose an encoding codec.");
   }
 
@@ -435,32 +405,32 @@ function buildArgs(inputName, outputName) {
       filters.push(`fps=${fps}`);
     }
   }
-  if (els.color.value === "sdr") filters.push("format=yuv420p");
+  if (!isCopy && resolution === "original") filters.push("scale=trunc(iw/2)*2:trunc(ih/2)*2");
   if (filters.length) args.push("-vf", filters.join(","));
 
-  const threads = String(logicalThreads);
+  const threads = String(Math.min(4, navigator.hardwareConcurrency || 2));
   if (codec === "copy") {
     args.push("-c:v", "copy");
   } else if (codec === "prores") {
     args.push("-threads", threads, "-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le");
   } else if (codec === "h264") {
     const preset = els.quality.value === "fast" ? "ultrafast" : els.quality.value === "small" ? "slow" : "veryfast";
-    const crf = els.quality.value === "high" ? "18" : els.quality.value === "small" ? "22" : "20";
+    const crf = els.quality.value === "high" ? "18" : els.quality.value === "small" ? "28" : "23";
     args.push("-threads", threads, "-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p");
   } else {
     const preset = els.quality.value === "fast" ? "ultrafast" : els.quality.value === "small" ? "slow" : "veryfast";
-    const crf = els.quality.value === "high" ? "20" : els.quality.value === "small" ? "26" : "23";
+    const crf = els.quality.value === "high" ? "20" : els.quality.value === "small" ? "30" : "26";
     args.push("-threads", threads, "-c:v", "libx265", "-preset", preset, "-crf", crf);
-    if (codec === "h26510" || els.color.value === "10bit") args.push("-pix_fmt", "yuv420p10le");
+    if (codec === "h26510") args.push("-pix_fmt", "yuv420p10le");
     else args.push("-pix_fmt", "yuv420p");
     args.push("-x265-params", `pools=${threads}`);
   }
 
-  if (outputName.endsWith(".mkv")) args.push("-map", "0:s?", "-c:s", "copy");
+  if (outputName.endsWith(".mkv")) args.push("-map", "0:s?", "-c:s", /\.(mp4|mov|m4v)$/.test(inputName) ? "srt" : "copy");
   if (els.audio.value === "none") args.push("-an");
   else if (els.audio.value === "aac") args.push("-c:a", "aac", "-b:a", "192k");
   else args.push("-c:a", "copy");
-  if (els.container.value === "mp4") args.push("-movflags", "+faststart");
+  if (/\.(mp4|mov)$/.test(outputName)) args.push("-movflags", "+faststart");
   args.push("-map_metadata", "0", "-max_muxing_queue_size", "1024", outputName);
   return args;
 }
@@ -496,7 +466,6 @@ async function startConversion() {
     await loadEngine();
     if (cancelRequested) throw new Error("Conversion cancelled.");
     els.progressTitle.textContent = "Converting your video";
-    logLine("Reading source video into local browser memory…");
     const inputExt = (sourceFile.name.match(/\.([^.]+)$/)?.[1] || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
     inputName = `source.${inputExt}`;
     const outputExt = els.codec.value === "prores" ? "mov" : els.container.value;
@@ -505,10 +474,14 @@ async function startConversion() {
     if (cancelRequested) throw new Error("Conversion cancelled.");
 
     const args = buildArgs(inputName, outputName);
-    logLine(`Encoding with ${logicalThreads} browser-reported logical processor(s)…`);
-    const exitCode = await ffmpeg.exec(args);
+    let exitCode = await ffmpeg.exec(args);
+    if (exitCode !== 0 && !cancelRequested && els.audio.value === "copy") {
+      // Source audio does not fit the output format: re-encode it.
+      args[args.indexOf("-c:a") + 1] = "aac";
+      exitCode = await ffmpeg.exec(args);
+    }
     if (cancelRequested) throw new Error("Conversion cancelled.");
-    if (exitCode !== 0) throw new Error(`FFmpeg exited with code ${exitCode}. The selected codec or filter may not be available in this browser build.`);
+    if (exitCode !== 0) throw new Error(`This video could not be converted with these settings. Try H.264 and MP4.`);
 
     const data = await ffmpeg.readFile(outputName);
     const mime = outputExt === "mkv" ? "video/x-matroska" : outputExt === "mov" ? "video/quicktime" : "video/mp4";
@@ -518,15 +491,14 @@ async function startConversion() {
     const finalName = `${safeName(sourceFile.name)}_converted.${outputExt}`;
     els.download.href = outputUrl;
     els.download.download = finalName;
-    els.completeMeta.textContent = `${fmtBytes(blob.size)} · ${finalName} · processed on this device`;
+    els.completeMeta.textContent = `${fmtBytes(blob.size)}, ${finalName}`;
     els.progressFill.style.width = "100%";
     els.progressPercent.textContent = "100%";
     els.progressTitle.textContent = "Conversion complete";
     els.progressPanel.classList.add("hidden");
     els.complete.classList.remove("hidden");
     els.outputSize.textContent = fmtBytes(blob.size);
-    els.ready.textContent = "Your converted video is ready to download.";
-    logLine("Your converted file is ready.");
+    els.ready.textContent = "";
   } catch (error) {
     const message = error?.message || "An unexpected conversion error occurred.";
     els.progressTitle.textContent = cancelRequested ? "Conversion cancelled" : "Conversion stopped";
@@ -557,13 +529,13 @@ els.cancel.addEventListener("click", async () => {
   ffmpeg = null;
   engineReady = false;
   enginePromise = null;
-  els.engineStatus.textContent = "ENGINE STOPPED";
+  els.engineStatus.textContent = "";
 });
 els.again.addEventListener("click", () => {
   els.complete.classList.add("hidden");
   els.progressPanel.classList.add("hidden");
   if (outputUrl) { URL.revokeObjectURL(outputUrl); outputUrl = null; }
-  els.ready.textContent = selectedFile ? "Choose settings and convert again." : "Select a video to begin.";
+  els.ready.textContent = selectedFile ? "" : "";
 });
 
 window.addEventListener("error", (event) => {

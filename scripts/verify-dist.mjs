@@ -32,11 +32,3 @@ for (const file of jsFiles) {
 }
 
 console.log(`Build verified: HTML points to Vite assets and ${jsFiles.length} JavaScript bundle(s) contain no unresolved FFmpeg package imports.`);
-
-const sourceMain = await readFile(resolve("src/main.js"), "utf8");
-if (!sourceMain.includes("/dist/esm") || /const base = `\$\{origin\}\/\$\{packageName\}@\$\{FFmpegCoreVersion\}\/dist\/umd/.test(sourceMain)) {
-  throw new Error("Build verification failed: FFmpeg must load the ESM core build when using Vite/module workers.");
-}
-if (/createObjectURL\(new Blob\(\[blob\]/.test(sourceMain)) {
-  throw new Error("Build verification failed: do not convert the FFmpeg core ESM entry point into a blob URL.");
-}

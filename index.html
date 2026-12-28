@@ -1,111 +1,51 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#090b12">
-  <meta name="description" content="Video Studio Pro — private, in-browser video conversion.">
-  <title>Video Studio Pro</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Convert and resize videos in your browser. Files are not uploaded.">
+<link rel="icon" href="/favicon.svg">
+<title>Video Studio Pro</title>
 </head>
 <body>
-  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Video Studio Pro home">
-      <span class="brand-mark"><span></span><span></span><span></span></span>
-      <span>VIDEO <b>STUDIO</b> <i>PRO</i></span>
-    </a>
-    <div class="top-status"><span class="status-dot"></span><span id="engineStatus">BROWSER ENGINE READY</span></div>
-  </header>
-  <main class="shell">
-    <section class="hero">
-      <div class="eyebrow"><span class="eyebrow-line"></span> THE PRIVATE CONVERSION STUDIO</div>
-      <h1>Your video.<br><span class="gradient-text">Your settings.</span></h1>
-      <p class="hero-copy">Convert locally in your browser. Your video stays on your device — no upload, no account, no conversion fees.</p>
-      <div class="hero-tags"><span><b></b> LOCAL PROCESSING</span><span>NO SERVER UPLOADS</span><span>FREE TO USE</span></div>
-    </section>
-    <section class="workspace">
-      <div class="section-head">
-        <div><div class="step-label">01 / SOURCE</div><h2>Choose your video</h2></div>
-        <span class="muted tiny">MP4 · MKV · MOV · AVI · WEBM</span>
-      </div>
-      <label class="dropzone" id="dropzone" for="fileInput" tabindex="0" role="button" aria-label="Choose a video file or drop one here">
-        <input id="fileInput" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm,.m4v,.ts">
-        <div class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16.5v2A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg></div>
-        <strong>Drop a video here <span>or browse files</span></strong>
-        <small>Choose one video file from your device. It is processed locally.</small>
-        <span class="picker-hint">Click anywhere in this area to browse</span>
-      </label>
-      <div class="file-card hidden" id="fileCard">
-        <div class="file-thumb"><svg viewBox="0 0 24 24"><path d="M5 4.8A1.8 1.8 0 0 1 6.8 3h7.1L19 8.1v11.1a1.8 1.8 0 0 1-1.8 1.8H6.8A1.8 1.8 0 0 1 5 19.2z"/><path d="M13.5 3v5.5H19M9 13l2.1 2.1L15.5 11"/></svg></div>
-        <div class="file-info"><strong id="fileName">video.mp4</strong><span id="fileMeta">—</span></div>
-        <button class="icon-button" id="removeFile" type="button" aria-label="Remove selected video">×</button>
-      </div>
-      <div class="options-area">
-        <div class="section-head compact">
-          <div><div class="step-label">02 / OUTPUT</div><h2>Choose your look</h2></div>
-          <span class="muted tiny">ONE-TAP PRESETS</span>
-        </div>
-        <div class="preset-grid">
-          <button class="preset active" data-preset="balanced" type="button"><span class="preset-number">01</span><strong>Balanced</strong><small>Everyday quality</small></button>
-          <button class="preset" data-preset="1080" type="button"><span class="preset-number">02</span><strong>Full HD</strong><small>1080p output</small></button>
-          <button class="preset" data-preset="4k" type="button"><span class="preset-number">03</span><strong>Ultra HD</strong><small>4K output</small></button>
-          <button class="preset" data-preset="smooth60" type="button"><span class="preset-number">04</span><strong>Smooth 60</strong><small>60 fps conversion</small></button>
-          <button class="preset" data-preset="smooth120" type="button"><span class="preset-number">05</span><strong>Silky 120</strong><small>120 fps conversion</small></button>
-          <button class="preset" data-preset="vertical" type="button"><span class="preset-number">06</span><strong>Vertical</strong><small>9:16 social video</small></button>
-          <button class="preset" data-preset="playback" type="button"><span class="preset-number">07</span><strong>Playback</strong><small>Wide compatibility</small></button>
-          <button class="preset" data-preset="custom" type="button"><span class="preset-number">08</span><strong>Custom Studio</strong><small>Set every detail</small></button>
-          <button class="preset" data-preset="swap" type="button"><span class="preset-number">09</span><strong>Quick File Swap</strong><small>Repackage, no re-encode</small></button>
-        </div>
-        <div class="settings-panel">
-          <div class="panel-title"><div><div class="step-label">03 / CUSTOM STUDIO</div><h3>Fine-tune conversion</h3></div><span class="custom-pill" id="presetLabel">BALANCED PRESET</span></div>
-          <div class="settings-grid">
-            <label class="field"><span>Video codec</span><select id="codec"><option value="h264">H.264 · compatible</option><option value="h265">H.265 · smaller files</option><option value="h26510">H.265 · 10-bit</option><option value="prores">ProRes 422 HQ · editing master</option><option value="copy">Quick file swap · no video re-encode</option></select></label>
-            <label class="field"><span>Processing engine</span><select id="engine"><option value="cpu">CPU · multi-threaded WebAssembly</option><option value="gpu" disabled>GPU / NVENC · unavailable in browser</option></select><small class="field-note">Browser video APIs do not expose NVENC.</small></label>
-            <label class="field"><span>Resolution</span><select id="resolution"><option value="original">Keep original</option><option value="720">1280 × 720</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option><option value="2160">3840 × 2160</option><option value="vertical">Vertical 1080 × 1920</option><option value="vertical4k">Vertical 2160 × 3840</option><option value="custom">Custom dimensions</option></select></label>
-            <label class="field hidden" id="customSizeField"><span>Custom width × height</span><div class="dimension-row"><input id="customWidth" type="number" min="16" max="16384" value="1920"><span>×</span><input id="customHeight" type="number" min="16" max="16384" value="1080"></div><small class="field-note">Dimensions are fitted inside this frame while preserving aspect ratio.</small></label>
-            <label class="field"><span>Frame rate</span><select id="fps"><option value="original">Keep original</option><option value="24">24 fps</option><option value="30">30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option><option value="240">240 fps</option></select></label>
-            <label class="field"><span>Motion method</span><select id="fpsMethod"><option value="quick">Quick match · duplicate/drop frames</option><option value="fluid">Fluid motion · create interpolated frames</option></select><small class="field-note">Fluid motion is much slower and depends on the filter being present in the WebAssembly build.</small></label>
-            <label class="field"><span>Quality</span><select id="quality"><option value="high">High quality</option><option value="balanced" selected>Balanced</option><option value="fast">Faster conversion</option><option value="small">Smaller file</option></select></label>
-            <label class="field"><span>Output format</span><select id="container"><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="mov">MOV</option></select></label>
-            <label class="field"><span>Audio</span><select id="audio"><option value="copy">Keep original audio when compatible</option><option value="aac">Convert to AAC</option><option value="none">Remove audio</option></select></label>
-            <label class="field"><span>Colour handling</span><select id="color"><option value="preserve">Preserve source colour metadata</option><option value="10bit">10-bit output where supported</option><option value="sdr">Standard 8-bit output</option></select><small class="field-note">This browser build does not promise HDR-to-SDR tone mapping.</small></label>
-          </div>
-          <div class="engine-note"><span class="note-icon">i</span><div><strong>Browser processing uses your CPU.</strong> Multi-threaded WebAssembly uses up to the logical processors the browser makes available. Dedicated NVIDIA NVENC and system-level GPU telemetry are not exposed to ordinary web pages.</div></div>
-        </div>
-      </div>
-      <div class="runtime-panel">
-        <div class="runtime-top"><div><div class="step-label">04 / HARDWARE</div><h3>System resources</h3></div><span class="live-label"><i></i> LOCAL SESSION</span></div>
-        <div class="metrics">
-          <div class="metric"><span>CPU THREADS AVAILABLE</span><strong id="threadCount">—</strong><small id="threadDetail">Browser-reported logical processors</small></div>
-          <div class="metric"><span>CPU ACTIVITY</span><strong>Not exposed</strong><small>Browser cannot read total system CPU usage</small></div>
-          <div class="metric"><span>GPU / NVENC</span><strong>Unavailable</strong><small>Native GPU encoder access is restricted</small></div>
-          <div class="metric"><span>VIDEO PRIVACY</span><strong class="privacy-value">On-device</strong><small>Selected file is never uploaded</small></div>
-        </div>
-      </div>
-      <div class="action-row">
-        <div class="action-copy"><strong>Ready when you are.</strong><span id="readyText">Select a video to begin.</span></div>
-        <button class="primary-button" id="convertBtn" type="button" disabled><span>Start conversion</span><b>↗</b></button>
-      </div>
-      <section class="progress-panel hidden" id="progressPanel">
-        <div class="progress-heading"><div><div class="step-label">05 / CONVERSION</div><h3 id="progressTitle">Preparing your video</h3></div><span class="progress-percent" id="progressPercent">0%</span></div>
-        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-        <div class="progress-stats"><span><small>ELAPSED</small><b id="elapsed">00:00</b></span><span><small>EST. REMAINING</small><b id="remaining">Calculating</b></span><span><small>OUTPUT SIZE</small><b id="outputSize">—</b></span></div>
-        <div class="log-line" id="logLine">Waiting for the browser engine…</div>
-        <button class="secondary-button" id="cancelBtn" type="button">Cancel conversion</button>
-      </section>
-      <section class="complete-panel hidden" id="completePanel">
-        <div class="complete-mark">✓</div><div><div class="step-label">CONVERSION COMPLETE</div><h3>Your video is ready.</h3><p id="completeMeta">Saved locally in your browser session.</p></div>
-        <div class="complete-actions"><a class="primary-button download-button" id="downloadLink" download="converted-video.mp4">Download video <b>↓</b></a><button class="secondary-button" id="convertAgain" type="button">Convert another</button></div>
-      </section>
-      <div class="app-error hidden" id="appError" role="alert"></div>
-    </section>
-    <footer><span>VIDEO STUDIO PRO</span><span>LOCAL PROCESSING · NO UPLOADS · NO SUBSCRIPTIONS</span></footer>
-  </main>
-  <!-- IMPORTANT: Vite bundles this source entry. Do not replace it with /app.js. -->
-  <script type="module" src="/src/main.js"></script>
+<header><strong>Video Studio Pro</strong><span>Files stay on your device</span></header>
+<main>
+<section class="stage">
+<input id="fileInput" type="file" accept="video/*,.mkv,.avi,.ts,.mts,.m2ts" class="sr">
+<label id="dropzone" for="fileInput" tabindex="0"><b>Drop a video here</b><span>or click to choose a file</span></label>
+<div id="fileCard" class="hidden">
+<video id="preview" controls muted playsinline></video>
+<div class="file"><div><b id="fileName"></b><small id="fileMeta"></small></div><button type="button" id="removeFile">Remove</button></div>
+</div>
+<div id="appError" class="error hidden" role="alert"></div>
+<div id="progressPanel" class="hidden" aria-live="polite">
+<div class="row"><b id="progressTitle"></b><b id="progressPercent">0%</b></div>
+<div class="bar"><i id="progressFill"></i></div>
+<div class="row muted"><span>Elapsed <span id="elapsed"></span></span><span>Remaining <span id="remaining"></span></span></div>
+<small id="engineStatus"></small><small id="logLine"></small><small id="outputSize" class="hidden"></small>
+<button type="button" id="cancelBtn">Cancel</button>
+</div>
+<div id="completePanel" class="hidden">
+<b>Done</b><small id="completeMeta"></small>
+<div class="row"><a id="downloadLink" class="primary">Download</a><button type="button" id="convertAgain">Close</button></div>
+</div>
+</section>
+<aside>
+<div class="presets" role="group" aria-label="Presets"><button type="button" class="preset" data-preset="balanced">Standard</button><button type="button" class="preset" data-preset="1080">1080p</button><button type="button" class="preset" data-preset="4k">4K</button><button type="button" class="preset" data-preset="smooth60">60 fps</button><button type="button" class="preset" data-preset="smooth120">120 fps</button><button type="button" class="preset" data-preset="vertical">Vertical</button><button type="button" class="preset" data-preset="playback">Most compatible</button><button type="button" class="preset" data-preset="swap">Change format only</button><button type="button" class="preset" data-preset="custom">Custom</button></div>
+<div class="fields">
+<label>Format<select id="container"><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="mov">MOV</option></select></label>
+<label>Video codec<select id="codec"><option value="h264">H.264</option><option value="h265">H.265</option><option value="h26510">H.265 10-bit</option><option value="prores">ProRes 422 HQ</option><option value="copy">Keep original</option></select></label>
+<label>Resolution<select id="resolution"><option value="original">Original</option><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option><option value="vertical">1080 × 1920</option><option value="vertical4k">2160 × 3840</option><option value="custom">Custom</option></select></label>
+<label>Quality<select id="quality"><option value="high">High</option><option value="balanced">Balanced</option><option value="fast">Fastest</option><option value="small">Smallest file</option></select></label>
+<label>Frame rate<select id="fps"><option value="original">Original</option><option value="24">24</option><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="240">240</option></select></label>
+<label>Motion<select id="fpsMethod"><option value="quick">Standard</option><option value="fluid">Interpolated (slow)</option></select></label>
+<label>Audio<select id="audio"><option value="copy">Original</option><option value="aac">AAC</option><option value="none">Remove</option></select></label>
+<div id="customSizeField" class="hidden">Width × height<div class="row"><input id="customWidth" type="number" min="16" max="8192" value="1920" aria-label="Width"><input id="customHeight" type="number" min="16" max="8192" value="1080" aria-label="Height"></div></div>
+</div>
+<button type="button" id="convertBtn" class="primary" disabled>Convert video</button>
+<small id="readyText"></small>
+</aside>
+</main>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

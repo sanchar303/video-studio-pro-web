@@ -34,7 +34,7 @@ npm run preview
 
 ## FFmpeg engine
 
-The small FFmpeg JavaScript wrapper is bundled by Vite. Large WebAssembly core files are downloaded on demand from version-pinned FFmpeg 0.12.10 packages. The loader uses the ESM core build required by Vite/module workers. It keeps `ffmpeg-core.js` on its real HTTPS URL (rather than converting it to a blob URL, which prevents the wrapper from importing its ESM default export), tries jsDelivr, unpkg, and an alternate jsDelivr host, validates the downloaded WebAssembly file, and creates a local blob URL for the WASM and multi-thread worker assets. This avoids Cloudflare Pages' 25 MiB per-file asset limit. The selected source video is never sent to any CDN.
+The small FFmpeg JavaScript wrapper is bundled by Vite. Large WebAssembly core files are downloaded on demand from version-pinned FFmpeg 0.12.10 packages. The loader tries jsDelivr, unpkg, and an alternate jsDelivr host, validates the downloaded WebAssembly signature, then creates local blob URLs for FFmpeg. This avoids Cloudflare Pages' 25 MiB per-file asset limit. The selected source video is never sent to any CDN.
 
 The multi-threaded core requires cross-origin isolation. The `_headers` file is copied to the published assets and supplies the necessary COOP/COEP response headers. If the browser cannot enable cross-origin isolation, the application falls back to the single-threaded core.
 
