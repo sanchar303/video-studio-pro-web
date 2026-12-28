@@ -1,12 +1,12 @@
 {
   "name": "video-studio-pro-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "copy:headers": "node scripts/copy-headers.mjs",
     "dev": "npm run copy:headers && vite --host 0.0.0.0",
-    "build": "npm run copy:headers && vite build",
+    "build": "npm run copy:headers && vite build && node scripts/verify-dist.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
