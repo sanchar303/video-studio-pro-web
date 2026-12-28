@@ -1,5 +1,5 @@
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { fetchFile, toBlobURL } from "@ffmpeg/util";
+import { fetchFile } from "@ffmpeg/util";
 import "./style.css";
 
 const $ = (id) => document.getElementById(id);
@@ -233,65 +233,139 @@ function attachEngineEvents(instance) {
   });
 }
 
+const FFmpegCoreVersion = "0.12.10";
+const FFmpegCdnOrigins = [
+  "https://cdn.jsdelivr.net/npm",
+  "https://unpkg.com",
+  "https://fastly.jsdelivr.net/npm"
+];
+
+function describeLoadError(error) {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  return String(error || "Unknown browser or network error");
+}
+
+async function fetchAsBlobURL(url, mimeType) {
+  let response;
+  try {
+    response = await fetch(url, { mode: "cors", credentials: "omit", cache: "force-cache" });
+  } catch (error) {
+    throw new Error(`Network request failed for ${new URL(url).host}: ${describeLoadError(error)}`);
+  }
+
+  if (!response.ok) {
+    throw new Error(`CDN returned HTTP ${response.status} ${response.statusText} for ${url}`);
+  }
+
+  const blob = await response.blob();
+  if (!blob.size) throw new Error(`CDN returned an empty file for ${url}`);
+
+  // A successful HTML error page can otherwise be mistaken for a WASM file.
+  if (mimeType === "application/wasm") {
+    const signature = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+    if (signature.length !== 4 || signature[0] !== 0 || signature[1] !== 97 || signature[2] !== 115 || signature[3] !== 109) {
+      throw new Error(`The CDN response was not a valid WebAssembly file: ${url}`);
+    }
+  }
+
+  const typedBlob = new Blob([blob], { type: mimeType });
+  return URL.createObjectURL(typedBlob);
+}
+
+async function loadCoreVariant(threaded) {
+  const packageName = threaded ? "@ffmpeg/core-mt" : "@ffmpeg/core";
+  const errors = [];
+
+  for (const origin of FFmpegCdnOrigins) {
+    const base = `${origin}/${packageName}@${FFmpegCoreVersion}/dist/umd`;
+    const blobURLs = [];
+    let instance = null;
+
+    try {
+      els.engineStatus.textContent = threaded
+        ? "LOADING MULTI-THREAD ENGINE"
+        : "LOADING COMPATIBLE ENGINE";
+      logLine(`Loading ${threaded ? "multi-thread" : "single-thread"} FFmpeg core from ${new URL(origin).host}…`);
+
+      const coreURL = await fetchAsBlobURL(`${base}/ffmpeg-core.js`, "text/javascript");
+      blobURLs.push(coreURL);
+      const wasmURL = await fetchAsBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm");
+      blobURLs.push(wasmURL);
+
+      const config = { coreURL, wasmURL };
+      if (threaded) {
+        const workerURL = await fetchAsBlobURL(`${base}/ffmpeg-core.worker.js`, "text/javascript");
+        blobURLs.push(workerURL);
+        config.workerURL = workerURL;
+      }
+
+      instance = new FFmpeg();
+      ffmpeg = instance;
+      attachEngineEvents(instance);
+      await instance.load(config);
+
+      // Keep these blob URLs alive for the lifetime of the loaded engine.
+      instance.__videoStudioBlobURLs = blobURLs;
+      engineReady = true;
+      if (threaded) {
+        els.threadDetail.textContent = `${logicalThreads} logical processors · multi-thread WebAssembly enabled`;
+        logLine(`Multi-thread engine ready · ${logicalThreads} browser-reported logical processors`);
+      } else {
+        els.threadDetail.textContent = `${logicalThreads} reported · single-thread WebAssembly`;
+        logLine("Single-thread engine ready.");
+      }
+      return;
+    } catch (error) {
+      const detail = describeLoadError(error);
+      errors.push(`${new URL(origin).host}: ${detail}`);
+      try { instance?.terminate(); } catch { /* clean up a partially loaded worker */ }
+      if (ffmpeg === instance) ffmpeg = null;
+      for (const blobURL of blobURLs) URL.revokeObjectURL(blobURL);
+    }
+  }
+
+  throw new Error(`${threaded ? "Multi-thread" : "Single-thread"} FFmpeg core could not load. ${errors.join(" | ")}`);
+}
+
 async function loadEngine() {
   if (engineReady && ffmpeg) return;
   if (enginePromise) return enginePromise;
 
   enginePromise = (async () => {
     els.engineStatus.textContent = "LOADING CONVERSION ENGINE";
-    logLine("Loading FFmpeg WebAssembly engine…");
-    let instance = new FFmpeg();
-    ffmpeg = instance;
-    attachEngineEvents(instance);
-
-    const coreVersion = "0.12.10";
-    const multiThreadBase = `https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@${coreVersion}/dist/umd`;
-    const singleThreadBase = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${coreVersion}/dist/umd`;
+    logLine("Preparing the local FFmpeg WebAssembly engine…");
     const canUseThreads = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+    const failures = [];
 
     if (canUseThreads) {
       try {
-        await instance.load({
-          coreURL: await toBlobURL(`${multiThreadBase}/ffmpeg-core.js`, "text/javascript"),
-          wasmURL: await toBlobURL(`${multiThreadBase}/ffmpeg-core.wasm`, "application/wasm"),
-          workerURL: await toBlobURL(`${multiThreadBase}/ffmpeg-core.worker.js`, "text/javascript")
-        });
-        els.threadDetail.textContent = `${logicalThreads} logical processors · multi-thread WebAssembly enabled`;
-        logLine(`Multi-thread engine ready · ${logicalThreads} browser-reported logical processors`);
-      } catch (multiError) {
-        try { instance.terminate(); } catch { /* ignore failed engine cleanup */ }
-        instance = new FFmpeg();
-        ffmpeg = instance;
-        attachEngineEvents(instance);
-        await instance.load({
-          coreURL: await toBlobURL(`${singleThreadBase}/ffmpeg-core.js`, "text/javascript"),
-          wasmURL: await toBlobURL(`${singleThreadBase}/ffmpeg-core.wasm`, "application/wasm")
-        });
-        els.threadDetail.textContent = `${logicalThreads} reported · single-thread fallback`;
-        logLine("Single-thread engine ready. Multi-thread mode was unavailable.");
+        await loadCoreVariant(true);
+        els.engineStatus.textContent = "MULTI-THREAD ENGINE READY";
+        return;
+      } catch (error) {
+        failures.push(describeLoadError(error));
+        logLine("Multi-thread engine unavailable. Trying single-thread fallback…");
       }
-    } else {
-      await instance.load({
-        coreURL: await toBlobURL(`${singleThreadBase}/ffmpeg-core.js`, "text/javascript"),
-        wasmURL: await toBlobURL(`${singleThreadBase}/ffmpeg-core.wasm`, "application/wasm")
-      });
-      els.threadDetail.textContent = `${logicalThreads} reported · single-thread fallback (site isolation unavailable)`;
-      logLine("Single-thread engine ready. Multi-threading needs cross-origin isolation headers.");
     }
 
-    engineReady = true;
-    els.engineStatus.textContent = canUseThreads && els.threadDetail.textContent.includes("multi-thread")
-      ? "MULTI-THREAD ENGINE READY"
-      : "BROWSER ENGINE READY";
+    try {
+      await loadCoreVariant(false);
+      els.engineStatus.textContent = "BROWSER ENGINE READY";
+      if (!canUseThreads) {
+        els.threadDetail.textContent = `${logicalThreads} reported · single-thread fallback (site isolation unavailable)`;
+      }
+      return;
+    } catch (error) {
+      failures.push(describeLoadError(error));
+      engineReady = false;
+      ffmpeg = null;
+      els.engineStatus.textContent = "ENGINE LOAD FAILED";
+      throw new Error(`Could not load FFmpeg from any configured CDN. ${failures.join(" || ")} Check whether your browser, network, firewall or content blocker is blocking jsDelivr/unpkg, and then retry.`);
+    }
   })();
 
   try {
     await enginePromise;
-  } catch (error) {
-    engineReady = false;
-    ffmpeg = null;
-    els.engineStatus.textContent = "ENGINE LOAD FAILED";
-    throw new Error(`Could not load the FFmpeg conversion engine. ${error?.message || "Check your internet connection or CDN access."}`);
   } finally {
     enginePromise = null;
   }
