@@ -9,7 +9,8 @@ This is a browser-based equivalent, not a literal port of the Windows BAT applic
 - Browser conversion uses FFmpeg WebAssembly on the CPU. It can use multi-threaded WebAssembly when the page is cross-origin isolated and the browser exposes `SharedArrayBuffer`.
 - `navigator.hardwareConcurrency` reports the logical processor count available to the browser. It is not a guarantee that the browser will schedule every reported thread at full capacity.
 - Web pages cannot invoke NVIDIA NVENC or read system-wide CPU/GPU/VRAM utilization through standard browser APIs. The GPU/NVENC option is therefore explicitly shown as unavailable rather than pretending to use it.
-- 60/120 fps options perform frame-rate conversion (frame duplication/drop). They are not optical-flow or AI motion interpolation.
+- Quick Match frame-rate conversion duplicates/drops frames. Fluid Motion uses FFmpeg's `minterpolate` filter where included in the WebAssembly build; it is much slower and is not AI interpolation.
+- ProRes 422 HQ and Quick File Swap options are included, but actual encoder/filter availability depends on the selected FFmpeg core build.
 - HDR metadata may be carried through where supported by the FFmpeg build, but this version does not promise a proper HDR-to-SDR tone-map.
 - Browser memory limits vary. Large videos (especially several hundred MB, 4K, or long footage) may fail or run slowly. The browser may need substantial RAM because WebAssembly keeps working data in memory.
 
@@ -30,7 +31,7 @@ Open the local URL printed by Vite. For threaded WebAssembly, use a browser that
 npm run build
 ```
 
-The build copies matching FFmpeg WebAssembly core assets into `public/ffmpeg/` and outputs the static site to `dist/`.
+The build copies the Cloudflare response headers into the static output and outputs the site to `dist/`. The large FFmpeg WebAssembly cores are loaded on demand from the pinned jsDelivr package version `0.12.10`; they are not included in the Pages deployment, avoiding Cloudflare Pages’ 25 MiB per-file limit. The selected video remains local to the browser.
 
 ## Deploy to Cloudflare Pages
 
@@ -44,8 +45,8 @@ The build copies matching FFmpeg WebAssembly core assets into `public/ffmpeg/` a
    - Node version: 20 or newer (set `NODE_VERSION=20` if needed).
 5. Deploy.
 
-The `_headers` file is copied into the static output by Vite because it is at the project root only if copied. This project includes a Vite public directory; copy `_headers` into `public/_headers` before deployment if your build tool does not place it in `dist`. (The supplied build script does this automatically in the next step.)
+The supplied header-copy script copies `_headers` into the static output. Keep these headers: they enable cross-origin isolation, which the multithreaded FFmpeg core requires.
 
 ## Privacy
 
-The selected video is not sent to Cloudflare or any conversion server. FFmpeg core assets are downloaded from your own deployed site. The browser creates a local download link for the converted file.
+The selected video is not sent to Cloudflare or any conversion server. The FFmpeg WebAssembly engine files are downloaded from jsDelivr when the user starts conversion. The video selected by the user is not uploaded to jsDelivr, Cloudflare, or any conversion server. The browser creates a local download link for the converted file.

@@ -6,7 +6,7 @@ const els = {
   file: $("fileInput"), drop: $("dropzone"), fileCard: $("fileCard"), fileName: $("fileName"),
   fileMeta: $("fileMeta"), remove: $("removeFile"), codec: $("codec"), engine: $("engine"),
   resolution: $("resolution"), fps: $("fps"), quality: $("quality"), container: $("container"),
-  audio: $("audio"), color: $("color"), convert: $("convertBtn"), ready: $("readyText"),
+  audio: $("audio"), color: $("color"), fpsMethod: $("fpsMethod"), customWidth: $("customWidth"), customHeight: $("customHeight"), customSizeField: $("customSizeField"), convert: $("convertBtn"), ready: $("readyText"),
   engineStatus: $("engineStatus"), progressPanel: $("progressPanel"), progressTitle: $("progressTitle"),
   progressPercent: $("progressPercent"), progressFill: $("progressFill"), elapsed: $("elapsed"),
   remaining: $("remaining"), outputSize: $("outputSize"), log: $("logLine"), cancel: $("cancelBtn"),
@@ -27,30 +27,36 @@ let progressTimer = null;
 let logBuffer = "";
 
 const logicalThreads = Math.max(1, navigator.hardwareConcurrency || 2);
+let videoDuration = 0;
 els.threads.textContent = String(logicalThreads);
 els.threadDetail.textContent = `${logicalThreads} logical processor${logicalThreads === 1 ? "" : "s"} reported by browser`;
 
 const presets = {
-  balanced: { codec: "h264", resolution: "original", fps: "original", quality: "balanced", container: "mp4", audio: "copy", color: "preserve", label: "BALANCED PRESET" },
-  "1080": { codec: "h264", resolution: "1080", fps: "original", quality: "high", container: "mp4", audio: "copy", color: "preserve", label: "FULL HD PRESET" },
-  "4k": { codec: "h265", resolution: "2160", fps: "original", quality: "balanced", container: "mp4", audio: "copy", color: "preserve", label: "ULTRA HD PRESET" },
-  smooth60: { codec: "h264", resolution: "original", fps: "60", quality: "fast", container: "mp4", audio: "copy", color: "preserve", label: "60 FPS PRESET" },
-  smooth120: { codec: "h264", resolution: "original", fps: "120", quality: "fast", container: "mp4", audio: "copy", color: "preserve", label: "120 FPS PRESET" },
-  vertical: { codec: "h264", resolution: "vertical", fps: "original", quality: "balanced", container: "mp4", audio: "aac", color: "preserve", label: "VERTICAL PRESET" },
-  playback: { codec: "h264", resolution: "original", fps: "original", quality: "balanced", container: "mp4", audio: "aac", color: "sdr", label: "PLAYBACK PRESET" },
-  custom: { label: "CUSTOM SETTINGS" }
+  balanced: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy", color: "preserve", label: "BALANCED PRESET" },
+  "1080": { codec: "h264", resolution: "1080", fps: "original", fpsMethod: "quick", quality: "high", container: "mp4", audio: "copy", color: "preserve", label: "FULL HD PRESET" },
+  "4k": { codec: "h265", resolution: "2160", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy", color: "preserve", label: "ULTRA HD PRESET" },
+  smooth60: { codec: "h264", resolution: "original", fps: "60", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy", color: "preserve", label: "60 FPS PRESET" },
+  smooth120: { codec: "h264", resolution: "original", fps: "120", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy", color: "preserve", label: "120 FPS PRESET" },
+  vertical: { codec: "h264", resolution: "vertical", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac", color: "preserve", label: "VERTICAL PRESET" },
+  playback: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac", color: "sdr", label: "PLAYBACK PRESET" },
+  custom: { label: "CUSTOM SETTINGS" }, swap: { codec: "copy", resolution: "original", fps: "original", fpsMethod: "quick", quality: "fast", container: "mkv", audio: "copy", color: "preserve", label: "QUICK FILE SWAP" }
 };
 
+function updateCustomSizeVisibility() {
+  els.customSizeField.classList.toggle("hidden", els.resolution.value !== "custom");
+}
+els.resolution.addEventListener("change", updateCustomSizeVisibility);
 function setPreset(name) {
   document.querySelectorAll(".preset").forEach(b => b.classList.toggle("active", b.dataset.preset === name));
   const p = presets[name];
   if (name !== "custom") {
-    for (const key of ["codec", "resolution", "fps", "quality", "container", "audio", "color"]) els[key].value = p[key];
+    for (const key of ["codec", "resolution", "fps", "fpsMethod", "quality", "container", "audio", "color"]) els[key].value = p[key];
   }
   els.presetLabel.textContent = p.label;
+  updateCustomSizeVisibility();
 }
 document.querySelectorAll(".preset").forEach(b => b.addEventListener("click", () => setPreset(b.dataset.preset)));
-["codec","resolution","fps","quality","container","audio","color"].forEach(id => $(id).addEventListener("change", () => setPreset("custom")));
+["codec","resolution","fps","fpsMethod","quality","container","audio","color"].forEach(id => $(id).addEventListener("change", () => setPreset("custom")));
 
 function fmtBytes(bytes) {
   if (!Number.isFinite(bytes)) return "—";
@@ -71,6 +77,16 @@ function selectFile(file) {
   }
   selectedFile = file;
   els.fileName.textContent = file.name;
+  const probeUrl = URL.createObjectURL(file);
+  const probeVideo = document.createElement("video");
+  probeVideo.preload = "metadata";
+  probeVideo.onloadedmetadata = () => {
+    videoDuration = Number.isFinite(probeVideo.duration) ? probeVideo.duration : 0;
+    els.fileMeta.textContent = `${fmtBytes(file.size)} · ${fmtTime(videoDuration)} · ${probeVideo.videoWidth}×${probeVideo.videoHeight}`;
+    URL.revokeObjectURL(probeUrl);
+  };
+  probeVideo.onerror = () => URL.revokeObjectURL(probeUrl);
+  probeVideo.src = probeUrl;
   els.fileMeta.textContent = `${fmtBytes(file.size)} · ${file.type || "video file"}`;
   els.fileCard.classList.remove("hidden");
   els.drop.classList.add("hidden");
@@ -107,35 +123,62 @@ async function loadEngine() {
     if (Number.isFinite(progress) && progress >= 0) setProgress(Math.min(0.995, progress));
     if (time) updateFromTime(typeof time === "number" ? time : String(time));
   });
-  const base = new URL("/ffmpeg/", location.href);
-  const mtJs = new URL("ffmpeg-core-mt.js", base).href;
-  const mtWasm = new URL("ffmpeg-core-mt.wasm", base).href;
-  const mtWorker = new URL("ffmpeg-core-mt.worker.js", base).href;
-  const singleJs = new URL("ffmpeg-core.js", base).href;
-  const singleWasm = new URL("ffmpeg-core.wasm", base).href;
+  // Keep the large WASM binaries off Cloudflare Pages. Pages has a 25 MiB
+  // per-file asset limit, so load the pinned FFmpeg 0.12.10 core from jsDelivr.
+  // toBlobURL fetches the CDN files with CORS and creates same-origin Blob URLs
+  // for FFmpeg's worker loader.
+  const coreVersion = "0.12.10";
+  const mtBase = `https://cdn.jsdelivr.net/npm/@ffmpeg/core-mt@${coreVersion}/dist/umd`;
+  const singleBase = `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${coreVersion}/dist/umd`;
   const isolated = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+  let usingMultiThread = false;
   try {
     if (isolated) {
-      await ffmpeg.load({
-        coreURL: await toBlobURL(mtJs, "text/javascript"),
-        wasmURL: await toBlobURL(mtWasm, "application/wasm"),
-        workerURL: await toBlobURL(mtWorker, "text/javascript")
-      });
-      els.threadDetail.textContent = `${logicalThreads} logical processors · multi-thread WebAssembly enabled`;
-      logLine(`Multi-thread engine ready · up to ${logicalThreads} logical processors`);
+      try {
+        await ffmpeg.load({
+          coreURL: await toBlobURL(`${mtBase}/ffmpeg-core.js`, "text/javascript"),
+          wasmURL: await toBlobURL(`${mtBase}/ffmpeg-core.wasm`, "application/wasm"),
+          workerURL: await toBlobURL(`${mtBase}/ffmpeg-core.worker.js`, "text/javascript")
+        });
+        usingMultiThread = true;
+        els.threadDetail.textContent = `${logicalThreads} logical processors · multi-thread WebAssembly enabled`;
+        logLine(`Multi-thread engine ready · up to ${logicalThreads} logical processors`);
+      } catch (multiError) {
+        // A CDN or worker failure should not prevent the single-threaded core
+        // from working as a fallback.
+        ffmpeg.terminate();
+        ffmpeg = new FFmpeg();
+        ffmpeg.on("log", ({ message }) => {
+          if (message) {
+            logBuffer = (logBuffer + " " + message).slice(-1200);
+            const match = message.match(/time=(\d{2}:\d{2}:\d{2}(?:\.\d+)?)/);
+            if (match) updateFromTime(match[1]);
+          }
+        });
+        ffmpeg.on("progress", ({ progress, time }) => {
+          if (Number.isFinite(progress) && progress >= 0) setProgress(Math.min(0.995, progress));
+          if (time) updateFromTime(typeof time === "number" ? time : String(time));
+        });
+        await ffmpeg.load({
+          coreURL: await toBlobURL(`${singleBase}/ffmpeg-core.js`, "text/javascript"),
+          wasmURL: await toBlobURL(`${singleBase}/ffmpeg-core.wasm`, "application/wasm")
+        });
+        els.threadDetail.textContent = `${logicalThreads} reported · single-thread fallback (multi-thread engine could not load)`;
+        logLine("Single-thread engine ready. Multi-thread engine was unavailable.");
+      }
     } else {
       await ffmpeg.load({
-        coreURL: await toBlobURL(singleJs, "text/javascript"),
-        wasmURL: await toBlobURL(singleWasm, "application/wasm")
+        coreURL: await toBlobURL(`${singleBase}/ffmpeg-core.js`, "text/javascript"),
+        wasmURL: await toBlobURL(`${singleBase}/ffmpeg-core.wasm`, "application/wasm")
       });
       els.threadDetail.textContent = `${logicalThreads} reported · single-thread fallback (site isolation headers unavailable)`;
       logLine("Single-thread engine ready. Multi-threading needs Cloudflare isolation headers.");
     }
     engineReady = true;
-    els.engineStatus.textContent = isolated ? "MULTI-THREAD ENGINE READY" : "BROWSER ENGINE READY";
+    els.engineStatus.textContent = usingMultiThread ? "MULTI-THREAD ENGINE READY" : "BROWSER ENGINE READY";
   } catch (err) {
     els.engineStatus.textContent = "ENGINE LOAD FAILED";
-    throw new Error(`Could not load FFmpeg WebAssembly: ${err.message}`);
+    throw new Error(`Could not load FFmpeg WebAssembly from the CDN: ${err.message}`);
   }
 }
 
@@ -144,9 +187,9 @@ function parseClock(clock) {
   return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : NaN;
 }
 function updateFromTime(time) {
-  if (!selectedFile || !Number.isFinite(selectedFile.duration)) return;
+  if (!selectedFile || !videoDuration) return;
   const value = typeof time === "number" ? time : parseClock(String(time));
-  if (selectedFile.duration > 0 && Number.isFinite(value)) setProgress(Math.min(.995, value / selectedFile.duration));
+  if (videoDuration > 0 && Number.isFinite(value)) setProgress(Math.min(.995, value / videoDuration));
 }
 function setProgress(p) {
   lastProgress = Math.max(lastProgress, p);
@@ -164,18 +207,35 @@ function buildArgs(inputName, outputName) {
   args.push("-threads", threads, "-filter_threads", threads, "-filter_complex_threads", threads);
   const filters = [];
   const res = els.resolution.value;
+  const codec = els.codec.value;
+  const isCopy = codec === "copy";
+  if (isCopy && (res !== "original" || els.fps.value !== "original")) {
+    throw new Error("Quick File Swap cannot resize or change frame rate. Choose original size and frame rate.");
+  }
   if (res === "720") filters.push("scale=-2:720");
   if (res === "1080") filters.push("scale=-2:1080");
   if (res === "1440") filters.push("scale=-2:1440");
   if (res === "2160") filters.push("scale=-2:2160");
   if (res === "vertical") filters.push("scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2");
-  if (els.fps.value !== "original") filters.push(`fps=${els.fps.value}`);
+  if (res === "vertical4k") filters.push("scale=2160:3840:force_original_aspect_ratio=decrease,pad=2160:3840:(ow-iw)/2:(oh-ih)/2");
+  if (res === "custom") {
+    const w = Math.max(16, Math.min(16384, Number(els.customWidth.value) || 1920));
+    const h = Math.max(16, Math.min(16384, Number(els.customHeight.value) || 1080));
+    filters.push(`scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`);
+  }
+  if (els.fps.value !== "original") {
+    if (els.fpsMethod.value === "fluid") filters.push(`minterpolate=fps=${els.fps.value}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`);
+    else filters.push(`fps=${els.fps.value}`);
+  }
   if (els.color.value === "sdr") filters.push("format=yuv420p");
   if (filters.length) args.push("-vf", filters.join(","));
 
-  const codec = els.codec.value;
   const quality = els.quality.value;
-  if (codec === "h264") {
+  if (codec === "copy") {
+    args.push("-c:v", "copy");
+  } else if (codec === "prores") {
+    args.push("-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0", "-pix_fmt", "yuv422p10le");
+  } else if (codec === "h264") {
     const preset = quality === "fast" ? "ultrafast" : quality === "small" ? "slow" : "veryfast";
     const crf = quality === "high" ? "18" : quality === "small" ? "22" : "20";
     args.push("-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p");
@@ -187,6 +247,7 @@ function buildArgs(inputName, outputName) {
     else args.push("-pix_fmt", "yuv420p");
     args.push("-x265-params", `pools=${threads}`);
   }
+  if (outputName.endsWith(".mkv")) args.push("-map", "0:s?", "-c:s", "copy");
   if (els.audio.value === "none") args.push("-an");
   else if (els.audio.value === "aac") args.push("-c:a", "aac", "-b:a", "192k");
   else args.push("-c:a", "copy");
@@ -215,7 +276,7 @@ async function startConversion() {
     logLine("Reading source file into local browser memory…");
     const inputExt = (selectedFile.name.match(/\.([^.]+)$/)?.[1] || "mp4").toLowerCase().replace(/[^a-z0-9]/g,"") || "mp4";
     const inputName = `source.${inputExt}`;
-    const outputExt = els.container.value;
+    const outputExt = els.codec.value === "prores" ? "mov" : els.container.value;
     const outputName = `converted.${outputExt}`;
     await ffmpeg.writeFile(inputName, await fetchFile(selectedFile));
     if (cancelRequested) throw new Error("Conversion cancelled.");

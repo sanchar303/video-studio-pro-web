@@ -4,16 +4,14 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "copy:ffmpeg": "node scripts/copy-ffmpeg.mjs",
-    "dev": "npm run copy:ffmpeg && vite --host 0.0.0.0",
-    "build": "npm run copy:ffmpeg && vite build",
+    "copy:headers": "node scripts/copy-headers.mjs",
+    "dev": "npm run copy:headers && vite --host 0.0.0.0",
+    "build": "npm run copy:headers && vite build",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "0.12.15",
-    "@ffmpeg/util": "0.12.2",
-    "@ffmpeg/core": "0.12.10",
-    "@ffmpeg/core-mt": "0.12.10"
+    "@ffmpeg/util": "0.12.2"
   },
   "devDependencies": {
     "vite": "6.4.1"
