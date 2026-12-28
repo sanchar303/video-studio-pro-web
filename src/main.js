@@ -233,6 +233,8 @@ function attachEngineEvents(instance) {
   });
 }
 
+// The current wrapper is @ffmpeg/ffmpeg 0.12.15; its matching core packages
+// are @ffmpeg/core and @ffmpeg/core-mt 0.12.10 (the upstream release pairing).
 const FFmpegCoreVersion = "0.12.10";
 const FFmpegCdnOrigins = [
   "https://cdn.jsdelivr.net/npm",
@@ -260,11 +262,15 @@ async function fetchAsBlobURL(url, mimeType) {
   const blob = await response.blob();
   if (!blob.size) throw new Error(`CDN returned an empty file for ${url}`);
 
-  // A successful HTML error page can otherwise be mistaken for a WASM file.
   if (mimeType === "application/wasm") {
     const signature = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
     if (signature.length !== 4 || signature[0] !== 0 || signature[1] !== 97 || signature[2] !== 115 || signature[3] !== 109) {
       throw new Error(`The CDN response was not a valid WebAssembly file: ${url}`);
+    }
+  } else {
+    const sample = (await blob.slice(0, 160).text()).trimStart().toLowerCase();
+    if (sample.startsWith("<!doctype html") || sample.startsWith("<html")) {
+      throw new Error(`The CDN returned an HTML page instead of JavaScript: ${url}`);
     }
   }
 
@@ -277,7 +283,11 @@ async function loadCoreVariant(threaded) {
   const errors = [];
 
   for (const origin of FFmpegCdnOrigins) {
-    const base = `${origin}/${packageName}@${FFmpegCoreVersion}/dist/umd`;
+    // IMPORTANT: Vite runs @ffmpeg/ffmpeg in a module worker. That worker
+    // dynamically imports the core and expects an ESM default export. Do not
+    // use the classic-script build or turn ffmpeg-core.js into a blob URL here.
+    const base = `${origin}/${packageName}@${FFmpegCoreVersion}/dist/esm`;
+    const coreURL = `${base}/ffmpeg-core.js`;
     const blobURLs = [];
     let instance = null;
 
@@ -285,10 +295,11 @@ async function loadCoreVariant(threaded) {
       els.engineStatus.textContent = threaded
         ? "LOADING MULTI-THREAD ENGINE"
         : "LOADING COMPATIBLE ENGINE";
-      logLine(`Loading ${threaded ? "multi-thread" : "single-thread"} FFmpeg core from ${new URL(origin).host}…`);
+      logLine(`Loading ${threaded ? "multi-thread" : "single-thread"} ESM core from ${new URL(origin).host}…`);
 
-      const coreURL = await fetchAsBlobURL(`${base}/ffmpeg-core.js`, "text/javascript");
-      blobURLs.push(coreURL);
+      // Keep the ESM core on its real HTTPS URL so its module format and URL
+      // origin are preserved. Large/WASM and pthread worker files are turned
+      // into same-origin blob URLs for reliable cross-origin isolation.
       const wasmURL = await fetchAsBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm");
       blobURLs.push(wasmURL);
 
@@ -304,7 +315,7 @@ async function loadCoreVariant(threaded) {
       attachEngineEvents(instance);
       await instance.load(config);
 
-      // Keep these blob URLs alive for the lifetime of the loaded engine.
+      // Keep worker/WASM blob URLs alive for the lifetime of the loaded engine.
       instance.__videoStudioBlobURLs = blobURLs;
       engineReady = true;
       if (threaded) {
@@ -324,7 +335,7 @@ async function loadCoreVariant(threaded) {
     }
   }
 
-  throw new Error(`${threaded ? "Multi-thread" : "Single-thread"} FFmpeg core could not load. ${errors.join(" | ")}`);
+  throw new Error(`${threaded ? "Multi-thread" : "Single-thread"} FFmpeg ESM core could not load. ${errors.join(" | ")}`);
 }
 
 async function loadEngine() {
@@ -360,7 +371,7 @@ async function loadEngine() {
       engineReady = false;
       ffmpeg = null;
       els.engineStatus.textContent = "ENGINE LOAD FAILED";
-      throw new Error(`Could not load FFmpeg from any configured CDN. ${failures.join(" || ")} Check whether your browser, network, firewall or content blocker is blocking jsDelivr/unpkg, and then retry.`);
+      throw new Error(`Could not load the FFmpeg ESM engine. ${failures.join(" || ")} Check browser console network errors and access to the pinned FFmpeg core files.`);
     }
   })();
 
