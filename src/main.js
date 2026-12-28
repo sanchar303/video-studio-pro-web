@@ -39,7 +39,7 @@ const logicalThreads = Math.max(1, Number(navigator.hardwareConcurrency) || 2);
 const presets = {
   balanced: { codec: "h264", resolution: "original", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy" },
   "1080": { codec: "h264", resolution: "1080", fps: "original", fpsMethod: "quick", quality: "high", container: "mp4", audio: "copy" },
-  "4k": { codec: "h265", resolution: "2160", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "copy" },
+  "4k": { codec: "h264", resolution: "2160", fps: "original", fpsMethod: "quick", quality: "fast", container: "mp4", audio: "copy" },
   smooth60: { codec: "h264", resolution: "original", fps: "60", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy" },
   smooth120: { codec: "h264", resolution: "original", fps: "120", fpsMethod: "fluid", quality: "fast", container: "mp4", audio: "copy" },
   vertical: { codec: "h264", resolution: "vertical", fps: "original", fpsMethod: "quick", quality: "balanced", container: "mp4", audio: "aac" },
@@ -216,10 +216,10 @@ function attachEngineEvents(instance) {
   instance.on("log", ({ message }) => {
     if (!message) return;
     const match = message.match(/time=(\d{2}:\d{2}:\d{2}(?:\.\d+)?)/);
-    if (match) updateFromTime(match[1]);
-  });
-  instance.on("progress", ({ progress }) => {
-    if (Number.isFinite(progress) && progress >= 0) setProgress(Math.min(0.995, progress));
+    if (match) {
+      updateFromTime(match[1]);
+      logLine(message);
+    }
   });
 }
 
@@ -316,7 +316,8 @@ async function loadEngine() {
 
   enginePromise = (async () => {
     els.engineStatus.textContent = "Loading converter";
-    const canUseThreads = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+    // The multi-threaded core can hang during an encode, so it stays off.
+    const canUseThreads = false;
     const failures = [];
 
     if (canUseThreads) {
@@ -360,17 +361,17 @@ function parseClock(clock) {
 function updateFromTime(time) {
   if (!selectedFile || !videoDuration) return;
   const value = typeof time === "number" ? time : parseClock(time);
-  if (videoDuration > 0 && Number.isFinite(value)) setProgress(Math.min(0.995, value / videoDuration));
+  if (videoDuration > 0 && Number.isFinite(value)) setProgress(Math.min(0.99, value / videoDuration));
 }
 
 function setProgress(progress) {
   lastProgress = Math.max(lastProgress, progress);
-  const percentage = Math.round(lastProgress * 100);
+  const percentage = Math.floor(lastProgress * 100);
   els.progressPercent.textContent = `${percentage}%`;
   els.progressFill.style.width = `${percentage}%`;
   const elapsed = (Date.now() - startedAt) / 1000;
   els.elapsed.textContent = fmtTime(elapsed);
-  els.remaining.textContent = lastProgress > 0.01
+  els.remaining.textContent = lastProgress >= 0.99 ? "Finishing" : lastProgress > 0.01
     ? fmtTime(elapsed * (1 - lastProgress) / lastProgress)
     : "Calculating";
 }
@@ -441,6 +442,7 @@ async function startConversion() {
   busy = true;
   cancelRequested = false;
   lastProgress = 0;
+  logLine("");
   clearError();
   els.convert.disabled = true;
   els.remove.disabled = true;
